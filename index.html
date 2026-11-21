@@ -62,6 +62,10 @@
   .input { width: 100%; padding: 12px 14px; background: #ffffff; border: 1px solid var(--border); color: var(--text); border-radius: 10px; font-size: 15px; outline: none; transition: border-color 150ms; }
   textarea.input { resize: none; line-height: 1.5; }
   .input:focus { border-color: var(--accent); }
+  .ex-select {
+    -webkit-appearance: none; appearance: none; font-weight: 700; padding-right: 40px;
+    background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23ff5722' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center;
+  }
 
   .empty { background: var(--surface); border: 1px dashed var(--border-strong); padding: 32px 20px; margin-top: 16px; border-radius: 14px; text-align: center; color: var(--muted); }
   .empty-icon { font-size: 36px; color: var(--border); margin-bottom: 8px; }
@@ -1349,10 +1353,11 @@ function renderProgress() {
       '<div>記録が増えるとグラフが表示されます</div>' +
     '</div>';
   }
-  var names = [], seen = {};
+  var names = [], seen = {}, exCat = {}, exCount = {};
   state.workouts.forEach(function (w) {
     w.exercises.forEach(function (e) {
-      if (!seen[e.name]) { seen[e.name] = true; names.push(e.name); }
+      if (!seen[e.name]) { seen[e.name] = true; names.push(e.name); exCat[e.name] = e.category || "custom"; }
+      exCount[e.name] = (exCount[e.name] || 0) + 1;
     });
   });
   if (!state.selectedExercise || !seen[state.selectedExercise]) {
@@ -1441,11 +1446,7 @@ function renderProgress() {
 
   var html = '<div class="anim-in">' +
     '<div class="label display">種目</div>' +
-    '<div class="chip-row no-scroll">' +
-      names.map(function (n) {
-        return '<button class="chip ' + (n === sel ? "active" : "") + '" data-action="selectExercise" data-name="' + esc(n) + '">' + esc(n) + '</button>';
-      }).join("") +
-    '</div>' +
+    renderExerciseSelect(names, sel, exCat, exCount) +
     '<div class="label display" style="margin-top:20px">指標</div>' +
     '<div class="seg-row">' +
       Object.keys(metricInfo).map(function (k) {
@@ -1458,6 +1459,25 @@ function renderProgress() {
     '<div class="metric-desc">' + info.desc + '</div>' +
   '</div>';
   return html;
+}
+
+// 推移タブの種目プルダウン（部位ごとにグループ化、各グループ内は最近やった順）
+function renderExerciseSelect(names, sel, exCat, exCount) {
+  var groups = {};
+  names.forEach(function (n) {
+    var c = LIB[exCat[n]] ? exCat[n] : "custom";
+    (groups[c] = groups[c] || []).push(n);
+  });
+  var html = '<select class="input ex-select" data-action="selectExerciseDropdown">';
+  Object.keys(LIB).forEach(function (c) {
+    if (!groups[c]) return;
+    html += '<optgroup label="' + esc(LIB[c].label) + '">';
+    groups[c].forEach(function (n) {
+      html += '<option value="' + esc(n) + '"' + (n === sel ? ' selected' : '') + '>' + esc(n) + '（' + exCount[n] + '回）</option>';
+    });
+    html += '</optgroup>';
+  });
+  return html + '</select>';
 }
 
 function renderGoalCard(name) {
@@ -2284,6 +2304,10 @@ document.addEventListener("input", function (e) {
 
 document.addEventListener("change", function (e) {
   var t = e.target;
+  if (t.getAttribute("data-action") === "selectExerciseDropdown") {
+    selectExercise(t.value);
+    return;
+  }
   if (t.getAttribute("data-action") === "importFile" && t.files && t.files[0]) {
     importJson(t.files[0]);
     t.value = "";
